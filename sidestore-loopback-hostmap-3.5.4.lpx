@@ -1,10 +1,9 @@
-#!name=SideStore Loopback (Legacy)
-#!desc=[旧版备用] 仅适用于 Loon TestFlight 3.5.3(1007)–3.5.4(1027)，这些构建仍保留 IP Rewrite。正式版 3.5.4(1028)+ 请用 sidestore-loopback.lpx。
+#!name=SideStore Loopback
+#!desc=把发往 10.7.0.1 的连接反射回本机协议栈，供 SideStore 无线续签使用。
 #!author=fox
 #!loon_version=3.5.3(1007)
 #!system=iOS
 #!type=normal
-#!date=2026-12-10
 
 [General]
 # 只接管 SideStore 需要的设备端地址

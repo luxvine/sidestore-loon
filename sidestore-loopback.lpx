@@ -1,25 +1,17 @@
 #!name=SideStore Loopback
-#!desc=把发往 10.7.0.1 的连接回环到本机 127.0.0.1，供 SideStore 无线续签使用（Loon 3.5.4+，无需 IP Rewrite）。
+#!desc=把发往 10.7.0.1 的连接反射回本机协议栈，供 SideStore 无线续签使用。
 #!author=fox
-#!loon_version=3.5.4(1028)
+#!loon_version=3.5.3(1007)
 #!system=iOS
 #!type=normal
-#!date=2026-12-10
 
 [General]
-# 只把 SideStore 需要的那一个设备端地址塞进 Loon 的 TUN，其它流量不接管
+# 只接管 SideStore 需要的设备端地址
 include-tun = 10.7.0.1/32
-# 本地回环地址一律跳过 HTTP/SOCKS 代理入口
-skip-proxy = 10.7.0.1, 127.0.0.1, localhost, *.local
+# 跳过代理防止本地回环被节点分流
+skip-proxy = 10.7.0.1, localhost, *.local
 # 与已验证可用的 SideStore 续签配置保持一致
 ipv6-vif = off
 
-[Host]
-# Loon 3.5.4 起 Host Map 支持以 IP 为左值：发往 10.7.0.1 的直连改用 127.0.0.1
-# 于是 10.7.0.1:49152 落到设备自己的 remotepairingd（监听在通配地址上，含 loopback）
-10.7.0.1 = 127.0.0.1
-
-[Rule]
-# 回环目标必须走直连，不能被策略组/远端节点接管
-IP-CIDR,10.7.0.1/32,DIRECT,no-resolve
-IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+[IP Rewrite]
+10.7.0.1 = reflect
