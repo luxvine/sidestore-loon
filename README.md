@@ -60,14 +60,24 @@ Settings → ADVANCED SETTINGS → Connection Configuration：
 
 ## 验收
 
-Settings → Health Check，只看两点：
+Settings → Health Check。当前 SideStore 构建（0.7.x）**没有 `testTCP 10.7.0.1:49152` 那样的测试行**，整页只有这些字段，按顺序看：
 
-- `Active Protocol` = Remote Pairing
-- `10.7.0.1:49152` 可达（testTCP 通过）
+- `Connection Mode` = Local VPN
+- `Tunnel Iface IP` = 当前隧道网卡地址（Loon 下是 `198.19.0.1/24`）
+- `Tunnel Peer IP` = `10.7.0.1/32`
+- `Override Peer IP` = `10.7.0.1`，`Override Status` = **Active**
+- `Active Protocol` = **Remote Pairing**
+- 下面 `Active Network Interfaces` 里能看到 `lo0 127.0.0.1`，以及当前活动隧道（Loon 时是 `utun4`）
 
-然后 My Apps → Refresh All。
+这些都对上只说明「配置被接受」，**不等于链路通**。真正的判据是 **Loon 自己的连接记录**：
 
-注意：**`Tunnel Iface IP` 会显示 Loon 自己 utun 的地址**，不会是 `10.7.0.2/30` —— 那是 LocalDevVPN 的指纹，不是失败标志。
+1. 保持 Loon 为活动 VPN，SideStore → My Apps → Refresh All
+2. 立刻回 Loon 首页的「连接 / 请求」列表，找 `10.7.0.1:49152`
+
+- 出现该条且策略为 **DIRECT**、有上下行字节 → TUN 与规则命中，问题只在 `[Host]` 没改写目标地址
+- 完全没有该条 → SideStore 在本地配对文件检查阶段就失败了，压根没发连接，先修 `.rppairing` 再谈回环
+
+（`Tunnel Iface IP` 显示 Loon 自己 utun 的地址是正常的，不会是 `10.7.0.2/30` —— 那是 LocalDevVPN 的指纹，不是失败标志。）
 
 ## 常见坑
 
@@ -95,6 +105,25 @@ Settings → Health Check，只看两点：
 - 也就是说：**Loon 这条路当时并没有真正打通**，但也还没到「Host 映射一定无效」的定论——判据是 Health Check 里那条 `10.7.0.1:49152` 的 **testTCP**（上面那次截图没截到这一项）。
 - 判定步骤（1 分钟，不破坏现状）：关 LocalDevVPN → 开 Loon → Settings → Health Check 看 `10.7.0.1:49152` testTCP → 记录结果 → 再切回 LocalDevVPN。testTCP 绿说明回环通了，红说明 `[Host]` 的 IP 左值没作用到 `include-tun` 的 TUN 直连。
 - 若 testTCP 红，可再试一个变体：把 `[Host]` 右值换成手机自身 Wi-Fi（en0）的地址（设置 → 无线局域网 → 当前网络里看到的 IP，如 `192.168.10.x`），即 `10.7.0.1 = 192.168.10.x`。本机连自己的接口地址走 lo0，不经过 Loon 的 loopback 栈，可绕开对「NE 进程能否连 127.0.0.1」的怀疑；缺点是该地址随 DHCP 变，只适合诊断。
+
+### 追加实测（同日 22:08，Loon 为活动 VPN）
+
+Health Check 该构建的真实字段与结论：
+
+```
+Action Required   InvalidPairing(protocol: rppairing, reason: .rppairing UDID not found)
+Network Connectivity      ✔ Wi-Fi Active
+VPN Tunnel (utun)         ✔ Connected
+Device Reachability Ping  ✔ Reachable
+Pairing file              ✘ Loaded (Connection down)
+```
+
+判读：
+
+- `Pairing file = Loaded` → `.rppairing` **文件在**，不是"文件缺失"，之前的解读要修正；
+- `(Connection down)` → SideStore 建立到 `10.7.0.1:49152` 的 remote pairing 连接失败，**TCP 没打通**；
+- `Device Reachability (Ping) ✔` 不能当作回环成功的证据，Loon 对进入 TUN 的目的地可能自己代答 ICMP，只证明"包进得来"，不证明"连得上 49152"。
+- 即：`include-tun` + 规则命中没问题，卡点在目标地址改写（`[Host]` 是否对 TUN 直连生效）。下一步用 `sidestore-loopback-lan.lpx`（把右值换成 `192.168.10.106`）区分「Host Map 未生效」与「NE 连不上 127.0.0.1」。
 - 目前的可用方案仍是 LocalDevVPN（见「备选 2」）。
 
 ## 更新记录
