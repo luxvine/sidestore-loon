@@ -81,6 +81,23 @@ Settings → Health Check，只看两点：
 2. 回退 App Store 的 [LocalDevVPN](https://apps.apple.com/app/localdevvpn/id6755608044)，或 fork 版 `LocalDevVPN-custom.ipa`（修了 iOS 26.4+ 的 /32 对端路由）。
 3. 留在保留 IP Rewrite 的 TestFlight 构建（3.5.3(1007)–3.5.4(1027)），用旧插件；TF 90 天到期需重装。
 
+## 实测记录
+
+**2026-12-10，iPhone（iOS 27）+ Loon 3.5.4(1028)（本插件已加载）**
+
+- 插件详情显示 `最低 Loon 版本 3.5.4(1028)`、`Host Map hostmaps(1)`；Connection Config 自动发现 `Tunnel IP 198.19.0.1/24`（Loon 自己的 utun），Health Check 显示 `Override Peer IP 10.7.0.1`、`Override Status Active`、`Active Protocol Remote Pairing` —— 说明插件与本机 VPN 都被 SideStore 认到了。
+- 但 `Refresh All` 报：`The current pairing file is invalid or missing. Reason: .rppairing UDID not found`。
+- 切回 **LocalDevVPN**（`Tunnel IP 10.7.1.1/32` / `Device IP 10.7.0.1/32`）后，同一操作立即成功，三个 App 全部续到 7 天。
+
+结论与判读：
+
+- `.rppairing` 是 SideStore 通过 Remote Pairing 连接向设备自身 `remotepairingd` **换取/生成**的；连接不通时它的表现就是 `.rppairing UDID not found`。所以这条报错**不能**直接证明 pairing 文件损坏。
+- 也就是说：**Loon 这条路当时并没有真正打通**，但也还没到「Host 映射一定无效」的定论——判据是 Health Check 里那条 `10.7.0.1:49152` 的 **testTCP**（上面那次截图没截到这一项）。
+- 判定步骤（1 分钟，不破坏现状）：关 LocalDevVPN → 开 Loon → Settings → Health Check 看 `10.7.0.1:49152` testTCP → 记录结果 → 再切回 LocalDevVPN。testTCP 绿说明回环通了，红说明 `[Host]` 的 IP 左值没作用到 `include-tun` 的 TUN 直连。
+- 若 testTCP 红，可再试一个变体：把 `[Host]` 右值换成手机自身 Wi-Fi（en0）的地址（设置 → 无线局域网 → 当前网络里看到的 IP，如 `192.168.10.x`），即 `10.7.0.1 = 192.168.10.x`。本机连自己的接口地址走 lo0，不经过 Loon 的 loopback 栈，可绕开对「NE 进程能否连 127.0.0.1」的怀疑；缺点是该地址随 DHCP 变，只适合诊断。
+- 目前的可用方案仍是 LocalDevVPN（见「备选 2」）。
+
 ## 更新记录
 
 - 2026-12-10：Loon 3.5.4(1028) 删除 `[IP Rewrite]`，主插件改为 `[Host]` IP→loopback 映射；旧写法拆到 `sidestore-loopback-legacy.lpx`。
+- 2026-12-10：补「实测记录」——Loon 路径在 iOS 27 上未打通（`.rppairing UDID not found`），暂用 LocalDevVPN；待 testTCP 判定。
